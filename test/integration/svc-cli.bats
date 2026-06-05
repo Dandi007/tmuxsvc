@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 load ../helpers
-setup() { setup_isolated_env; FAKE="$TMUXSVC_HOME/test/fixtures/fake-service.sh"; }
+setup() { setup_isolated_env; . "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"; FAKE="$TMUXSVC_HOME/test/fixtures/fake-service.sh"; }
 teardown() { teardown_isolated_env; }
 
 mk() {

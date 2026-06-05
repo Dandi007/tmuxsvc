@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 load ../helpers
-setup() { setup_isolated_env; FAKE="$TMUXSVC_HOME/test/fixtures/fake-service.sh"
+setup() { setup_isolated_env; . "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"; FAKE="$TMUXSVC_HOME/test/fixtures/fake-service.sh"
   export SVC_WD_FAIL_THRESHOLD=2 SVC_FAILED_COOLDOWN=4; }
 teardown() { teardown_isolated_env; }
 
