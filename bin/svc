@@ -1,0 +1,140 @@
+#!/bin/sh
+# svc — tmuxsvc CLI. Orchestration and queries, never long-running.
+set -u
+SELF="$0"; while [ -L "$SELF" ]; do L="$(readlink "$SELF")"; case "$L" in /*) SELF="$L";; *) SELF="$(dirname "$SELF")/$L";; esac; done
+TMUXSVC_HOME="${TMUXSVC_HOME:-$(cd "$(dirname "$SELF")/.." && pwd)}"
+. "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"
+
+usage() {
+  cat <<'EOF'
+Usage: svc <command> [service|all] [flags]
+  list                      services in start order
+  start|stop|restart <s|all>   (restart: --background to detach via launchd)
+  status|health <s|all>
+  logs <s>                  tail -f
+  attach <s>                tmux attach
+  render                    render boot+watchdog plists to stdout paths
+  doctor                    validate definitions & environment
+EOF
+}
+
+wait_health() {
+  load_service "$1" || return 2
+  [ "$HEALTH_INITIAL_DELAY" -gt 0 ] && sleep "$HEALTH_INITIAL_DELAY"
+  i=0
+  while [ "$i" -lt "$HEALTH_RETRIES" ]; do
+    health_probe >/dev/null 2>&1 && { echo "$1 healthy"; return 0; }
+    i=$((i + 1)); sleep 1
+  done
+  echo "$1 healthcheck failed after ${HEALTH_RETRIES}s" >&2
+  return 1
+}
+
+port_preflight() {
+  port=""
+  case "$(health_kind "$HEALTH")" in
+    port) port="${HEALTH#port:}" ;;
+    http) port="$(printf '%s' "$HEALTH" | sed -n 's#.*://[^/@]*@\{0,1\}[^:/]*:\([0-9][0-9]*\).*#\1#p')" ;;
+  esac
+  [ -z "$port" ] && return 0
+  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "port $port already in use; refusing to start $SERVICE" >&2
+    echo "inspect: lsof -nP -iTCP:$port -sTCP:LISTEN" >&2
+    return 1
+  fi
+}
+
+start_one() {
+  load_service "$1" || return 2
+  if is_running "$1"; then echo "$1 already running"; return 0; fi
+  port_preflight || return 1
+  mkdir -p "$SVC_RUN_DIR" "$(dirname "$LOG")"
+  rm -f "$SVC_RUN_DIR/$1.stopping" "$SVC_RUN_DIR/$1.failed"
+  echo "starting $1"
+  tmux_c new-session -d -s "$1" "exec '$TMUXSVC_HOME/bin/svc-run' '$1'"
+  wait_health "$1"
+}
+
+stop_one() {
+  load_service "$1" || return 2
+  if is_running "$1"; then
+    echo "stopping $1"
+    mkdir -p "$SVC_RUN_DIR"; touch "$SVC_RUN_DIR/$1.stopping"
+    tmux_c kill-session -t "=$1" 2>/dev/null || true
+  else
+    echo "$1 not running"
+  fi
+}
+
+restart_one() { stop_one "$1" >/dev/null; sleep 1; start_one "$1"; }
+
+status_one() {
+  load_service "$1" || return 2
+  if is_running "$1"; then run_state=running; else run_state=stopped; fi
+  if health_probe >/dev/null 2>&1; then h=healthy; else h=unhealthy; fi
+  flag=""; [ -f "$SVC_RUN_DIR/$1.failed" ] && flag="failed"
+  printf '%s\t%s\t%s\t%s\n' "$1" "$run_state" "$h" "$flag"
+}
+
+health_one() { load_service "$1" || return 2; health_probe; }
+
+exec_attach() {
+  load_service "$1" || exit 2
+  is_running "$1" || { echo "$1 not running" >&2; exit 1; }
+  if [ -t 0 ]; then
+    if [ -n "$SVC_TMUX_SOCKET" ]; then exec tmux -L "$SVC_TMUX_SOCKET" attach -t "=$1"
+    else exec tmux attach -t "=$1"; fi
+  else
+    if [ -n "$SVC_TMUX_SOCKET" ]; then echo "run: tmux -L $SVC_TMUX_SOCKET attach -t =$1"
+    else echo "run: tmux attach -t =$1"; fi
+  fi
+}
+
+doctor() {
+  rc=0
+  command -v tmux >/dev/null || { echo "doctor: tmux not found" >&2; rc=1; }
+  for d in "$SVC_LOG_DIR" "$SVC_RUN_DIR"; do
+    mkdir -p "$d" 2>/dev/null && [ -w "$d" ] || { echo "doctor: cannot write $d" >&2; rc=1; }
+  done
+  for f in "$SVC_CONFIG_DIR"/*.env; do
+    [ -e "$f" ] || continue
+    n="$(basename "$f" .env)"
+    ( load_service "$n" >/dev/null 2>&1 && health_kind "$HEALTH" >/dev/null ) \
+      || { echo "doctor: invalid definition: $f" >&2; rc=1; }
+  done
+  tmux_c list-sessions -F '#S' 2>/dev/null | while IFS= read -r s; do
+    [ -f "$SVC_CONFIG_DIR/$s.env" ] || echo "doctor: orphan session: $s (no definition)"
+  done
+  [ "$rc" -eq 0 ] && echo "doctor: ok"
+  return "$rc"
+}
+
+render_plists() {
+  out="$SVC_RUN_DIR/rendered"; mkdir -p "$out" "$SVC_LOG_DIR"
+  for t in boot watchdog; do
+    sed -e "s#{{SVC_BIN}}#$TMUXSVC_HOME/bin/svc#g" \
+        -e "s#{{WATCHDOG_BIN}}#$TMUXSVC_HOME/bin/svc-watchdog#g" \
+        -e "s#{{LOG_DIR}}#$SVC_LOG_DIR#g" \
+        "$TMUXSVC_HOME/share/$t.plist.tmpl" >"$out/com.tmuxsvc.$t.plist"
+    plutil -lint "$out/com.tmuxsvc.$t.plist" >/dev/null
+    echo "$out/com.tmuxsvc.$t.plist"
+  done
+}
+
+cmd="${1:-}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  list) list_services ;;
+  start)   [ $# -ge 1 ] || { usage >&2; exit 2; }; for_each "$1" start_one ;;
+  stop)    [ $# -ge 1 ] || { usage >&2; exit 2; }; for_each_reverse "$1" stop_one ;;
+  restart)
+    [ $# -ge 1 ] || { usage >&2; exit 2; }
+    if [ "${2:-}" = "--background" ]; then exec "$TMUXSVC_HOME/bin/svc-background" restart "$1"; fi
+    for_each "$1" restart_one ;;
+  status)  [ $# -ge 1 ] || { usage >&2; exit 2; }; for_each "$1" status_one ;;
+  health)  [ $# -ge 1 ] || { usage >&2; exit 2; }; for_each "$1" health_one ;;
+  logs)    [ $# -ge 1 ] || { usage >&2; exit 2; }; load_service "$1" && { touch "$LOG"; exec tail -f "$LOG"; } ;;
+  attach)  [ $# -ge 1 ] || { usage >&2; exit 2; }; exec_attach "$1" ;;
+  render)  render_plists ;;
+  doctor)  doctor ;;
+  *) usage >&2; exit 2 ;;
+esac

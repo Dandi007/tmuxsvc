@@ -1,0 +1,35 @@
+#!/bin/sh
+# svc-run <name> — the only engine code that lives inside a tmux session: supervise a single service
+set -u
+SELF="$0"; while [ -L "$SELF" ]; do L="$(readlink "$SELF")"; case "$L" in /*) SELF="$L";; *) SELF="$(dirname "$SELF")/$L";; esac; done
+TMUXSVC_HOME="${TMUXSVC_HOME:-$(cd "$(dirname "$SELF")/.." && pwd)}"
+. "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"
+
+load_service "$1" || exit 2
+mkdir -p "$(dirname "$LOG")" "$SVC_RUN_DIR"
+cd "$DIR" || exit 1
+
+fast=0
+while :; do
+  start_ts="$(date +%s)"
+  printf '[svc-run] start %s at %s\n' "$SERVICE" "$(date '+%F %T')" >>"$LOG"
+  # Save CMD before unset (CMD is in SCHEMA_KEYS)
+  _svc_cmd="$CMD"
+  # shellcheck disable=SC2086
+  ( unset $SCHEMA_KEYS SERVICE SERVICE_FILE SCHEMA_KEYS; eval "exec $_svc_cmd" ) >>"$LOG" 2>&1
+  rc=$?
+  ran=$(( $(date +%s) - start_ts ))
+  if [ -f "$SVC_RUN_DIR/$SERVICE.stopping" ]; then
+    rm -f "$SVC_RUN_DIR/$SERVICE.stopping"
+    printf '[svc-run] stop requested (rc=%s); supervisor exiting\n' "$rc" >>"$LOG"
+    exit 0
+  fi
+  if [ "$ran" -lt 10 ]; then fast=$((fast + 1)); else fast=0; fi
+  if [ "$fast" -ge "$MAX_FAST_CRASHES" ]; then
+    date +%s >"$SVC_RUN_DIR/$SERVICE.failed"
+    printf '[svc-run] %s consecutive fast crashes (rc=%s); giving up\n' "$fast" "$rc" >>"$LOG"
+    exit 1
+  fi
+  printf '[svc-run] exited rc=%s after %ss; restart in %ss (fast=%s)\n' "$rc" "$ran" "$RESTART_BACKOFF" "$fast" >>"$LOG"
+  sleep "$RESTART_BACKOFF"
+done

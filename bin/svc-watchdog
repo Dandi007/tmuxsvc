@@ -1,0 +1,41 @@
+#!/bin/sh
+# svc-watchdog — launchd StartInterval periodic call; list derived from services.d
+set -u
+SELF="$0"; while [ -L "$SELF" ]; do L="$(readlink "$SELF")"; case "$L" in /*) SELF="$L";; *) SELF="$(dirname "$SELF")/$L";; esac; done
+TMUXSVC_HOME="${TMUXSVC_HOME:-$(cd "$(dirname "$SELF")/.." && pwd)}"
+. "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"
+
+: "${SVC_WD_FAIL_THRESHOLD:=3}"
+: "${SVC_FAILED_COOLDOWN:=1800}"
+mkdir -p "$SVC_RUN_DIR"
+
+check_one() {
+  name="$1"
+  # .failed cooldown: fast-crashing services not infinitely restarted by 60s timer
+  if [ -f "$SVC_RUN_DIR/$name.failed" ]; then
+    failed_at="$(cat "$SVC_RUN_DIR/$name.failed" 2>/dev/null || echo 0)"
+    now="$(date +%s)"
+    if [ $((now - failed_at)) -lt "$SVC_FAILED_COOLDOWN" ]; then
+      echo "watchdog: $name in failed cooldown, skipping"
+      return 0
+    fi
+    rm -f "$SVC_RUN_DIR/$name.failed"
+    echo "watchdog: $name cooldown elapsed, eligible again"
+  fi
+  if ( load_service "$name" >/dev/null 2>&1 && health_probe >/dev/null 2>&1 ); then
+    rm -f "$SVC_RUN_DIR/$name.wd-fails"
+    return 0
+  fi
+  fails="$(cat "$SVC_RUN_DIR/$name.wd-fails" 2>/dev/null || echo 0)"
+  fails=$((fails + 1))
+  if [ "$fails" -ge "$SVC_WD_FAIL_THRESHOLD" ]; then
+    echo "watchdog: $name unhealthy x$fails, restarting"
+    rm -f "$SVC_RUN_DIR/$name.wd-fails"
+    "$TMUXSVC_HOME/bin/svc" restart "$name" || echo "watchdog: restart $name failed" >&2
+  else
+    echo "$fails" >"$SVC_RUN_DIR/$name.wd-fails"
+    echo "watchdog: $name unhealthy x$fails (threshold $SVC_WD_FAIL_THRESHOLD)"
+  fi
+}
+
+for_each all check_one
