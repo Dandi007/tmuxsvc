@@ -1,0 +1,16 @@
+#!/bin/sh
+# svc-background <action> <service|all> — launchctl submit to detach from current process tree
+# (service-internal agent restarting its own service won't kill itself)
+set -eu
+SELF="$0"; while [ -L "$SELF" ]; do L="$(readlink "$SELF")"; case "$L" in /*) SELF="$L";; *) SELF="$(dirname "$SELF")/$L";; esac; done
+TMUXSVC_HOME="${TMUXSVC_HOME:-$(cd "$(dirname "$SELF")/.." && pwd)}"
+. "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"
+
+action="${1:?usage: svc-background <action> <service|all>}"
+target="${2:?usage: svc-background <action> <service|all>}"
+mkdir -p "$SVC_LOG_DIR"
+safe="$(printf '%s' "$target" | tr -c 'A-Za-z0-9_.-' '-')"
+label="${SVC_BG_LABEL_PREFIX:-com.tmuxsvc.bg}.$action.$safe.$(date +%s)"
+launchctl submit -l "$label" -o "$SVC_LOG_DIR/background.log" -e "$SVC_LOG_DIR/background.log" -- \
+  /bin/sh -c "'$TMUXSVC_HOME/bin/svc' '$action' '$target'; launchctl remove '$label'"
+echo "accepted $action $target in background ($label)"
