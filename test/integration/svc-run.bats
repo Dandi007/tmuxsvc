@@ -41,7 +41,7 @@ teardown() { teardown_isolated_env; }
 
 @test "env injection: global+definition env visible, schema keys unset" {
   printf 'GLOBALV=g1\n' > "$SVC_GLOBAL_ENV"
-  printf 'CMD="sh -c '\''echo G=$GLOBALV L=$LOCALV C=${CMD:-unset} >> %s/envdump; exec sleep 60'\''"\nLOCALV=l1\n' "$SVC_TEST_ROOT" > "$SVC_CONFIG_DIR/ev.env"
+  printf 'CMD="sh -c '\''echo G=\$GLOBALV L=\$LOCALV C=\${CMD:-unset} >> %s/envdump; exec sleep 60'\''"\nLOCALV=l1\n' "$SVC_TEST_ROOT" > "$SVC_CONFIG_DIR/ev.env"
   tmux_c new-session -d -s ev "exec '$TMUXSVC_HOME/bin/svc-run' ev"
   sleep 1
   grep -q 'G=g1 L=l1 C=unset' "$SVC_TEST_ROOT/envdump"
