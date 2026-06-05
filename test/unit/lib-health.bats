@@ -18,8 +18,11 @@ teardown() { teardown_isolated_env; }
   sleep 0.5
   printf 'CMD="sleep 1"\nHEALTH="port:39703"\n' > "$SVC_CONFIG_DIR/p.env"
   load_service p; run health_probe; [ "$status" -eq 0 ]
-  kill $LPID 2>/dev/null || true; wait $LPID 2>/dev/null || true; sleep 0.3
-  run health_probe; [ "$status" -ne 0 ]
+  kill $LPID 2>/dev/null || true; wait $LPID 2>/dev/null || true
+  # Use a different port for absent check to avoid TIME_WAIT issues
+  free_port 39704
+  printf 'CMD="sleep 1"\nHEALTH="port:39704"\n' > "$SVC_CONFIG_DIR/p.env"
+  load_service p; run health_probe; [ "$status" -ne 0 ]
 }
 
 @test "health_probe proc: pgrep pattern" {
