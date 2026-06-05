@@ -9,6 +9,8 @@ teardown() { teardown_isolated_env; }
     f="$SVC_RUN_DIR/rendered/$p"
     [ -f "$f" ]; plutil -lint "$f"
     ! grep -q '{{' "$f"
+    # launchd spawns with a bare PATH; rendered plists must carry brew paths (regression: tmux not found after reboot)
+    grep -q '/opt/homebrew/bin' "$f"
   done
 }
 
