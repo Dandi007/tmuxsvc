@@ -9,10 +9,20 @@ setup_isolated_env() {
   export SVC_TMUX_SOCKET="tmuxsvc-test-$$"
   mkdir -p "$SVC_CONFIG_DIR" "$SVC_LOG_DIR" "$SVC_RUN_DIR"
   PATH="$TMUXSVC_HOME/bin:$PATH"
+  # Pre-clean: kill any leftover listener in test port range 39700-39749
+  local p
+  for p in $(seq 39700 39749); do
+    lsof -nP -iTCP:"$p" -sTCP:LISTEN -t 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  done
 }
 
 teardown_isolated_env() {
   tmux -L "$SVC_TMUX_SOCKET" kill-server 2>/dev/null || true
+  # Reap any nc children spawned by test (process-group kill)
+  local p
+  for p in $(seq 39700 39749); do
+    lsof -nP -iTCP:"$p" -sTCP:LISTEN -t 2>/dev/null | xargs -r kill -9 2>/dev/null || true
+  done
   rm -rf "$SVC_TEST_ROOT"
 }
 

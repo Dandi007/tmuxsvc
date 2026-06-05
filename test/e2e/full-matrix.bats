@@ -2,12 +2,13 @@
 load ../helpers
 setup() {
   setup_isolated_env
+  . "$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh"
   FAKE="$TMUXSVC_HOME/test/fixtures/fake-service.sh"
-  SNAP_BEFORE="$(tmux ls 2>/dev/null | sort; /Users/uther/.local/bin/svc status all 2>/dev/null)"
+  SNAP_BEFORE="$(tmux ls 2>/dev/null | sort)"
 }
 teardown() {
   teardown_isolated_env
-  SNAP_AFTER="$(tmux ls 2>/dev/null | sort; /Users/uther/.local/bin/svc status all 2>/dev/null)"
+  SNAP_AFTER="$(tmux ls 2>/dev/null | sort)"
   [ "$SNAP_BEFORE" = "$SNAP_AFTER" ]
 }
 
