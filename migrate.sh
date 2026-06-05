@@ -10,8 +10,11 @@ for f in "$old"/*.env; do
   name="$(basename "$f" .env)"
   # Source old definition in subshell to read fields
   (
-    NAME= LABEL= BACKEND= TMUX_SESSION= WRAPPER= LOG= PREPARE=
-    HEALTH_KIND= HEALTH_URL= HEALTH_PORT= HEALTH_PATTERN= HEALTH_AUTH_USER= HEALTH_AUTH_PASS=
+    # shellcheck disable=SC2034
+    NAME='' LABEL='' BACKEND='' TMUX_SESSION='' WRAPPER='' LOG='' PREPARE=''
+    # shellcheck disable=SC2034
+    HEALTH_KIND='' HEALTH_URL='' HEALTH_PORT='' HEALTH_PATTERN='' HEALTH_AUTH_USER='' HEALTH_AUTH_PASS=''
+    # shellcheck disable=SC1090
     . "$f"
     health=""
     case "${HEALTH_KIND:-}" in

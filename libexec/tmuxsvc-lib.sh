@@ -7,6 +7,7 @@
 : "${SVC_RUN_DIR:=$HOME/.local/var/run/svc}"
 : "${SVC_TMUX_SOCKET:=}"
 
+# shellcheck disable=SC2034
 SCHEMA_KEYS="CMD HEALTH DIR PRIORITY LOG HEALTH_TIMEOUT HEALTH_INITIAL_DELAY HEALTH_RETRIES RESTART_BACKOFF MAX_FAST_CRASHES"
 
 tmux_c() {
@@ -19,11 +20,13 @@ load_service() {
   SERVICE="$1"
   SERVICE_FILE="$SVC_CONFIG_DIR/$SERVICE.env"
   if [ ! -f "$SERVICE_FILE" ]; then echo "unknown service: $SERVICE" >&2; return 2; fi
-  CMD= HEALTH= DIR= PRIORITY= LOG=
-  HEALTH_TIMEOUT= HEALTH_INITIAL_DELAY= HEALTH_RETRIES=
-  RESTART_BACKOFF= MAX_FAST_CRASHES=
+  CMD='' HEALTH='' DIR='' PRIORITY='' LOG=''
+  HEALTH_TIMEOUT='' HEALTH_INITIAL_DELAY='' HEALTH_RETRIES=''
+  RESTART_BACKOFF='' MAX_FAST_CRASHES=''
   set -a
+  # shellcheck disable=SC1090
   [ -f "$SVC_GLOBAL_ENV" ] && . "$SVC_GLOBAL_ENV"
+  # shellcheck disable=SC1090
   . "$SERVICE_FILE"
   set +a
   : "${CMD:?missing CMD in $SERVICE_FILE}"
@@ -66,7 +69,8 @@ list_services() {
   for f in "$SVC_CONFIG_DIR"/*.env; do
     [ -e "$f" ] || continue
     n="$(basename "$f" .env)"
-    p="$( (PRIORITY=; . "$f" >/dev/null 2>&1; echo "${PRIORITY:-50}") )"
+    # shellcheck disable=SC1090
+    p="$( (PRIORITY=''; . "$f" >/dev/null 2>&1; echo "${PRIORITY:-50}") )"
     case "$p" in (*[!0-9]*|'') p=50 ;; esac
     printf '%04d %s\n' "$p" "$n"
   done | sort -k1,1n -k2,2 | awk '{print $2}'
