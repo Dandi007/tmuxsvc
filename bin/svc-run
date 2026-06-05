@@ -13,9 +13,10 @@ fast=0
 while :; do
   start_ts="$(date +%s)"
   printf '[svc-run] start %s at %s\n' "$SERVICE" "$(date '+%F %T')" >>"$LOG"
-  # Subshell: unset schema keys then exec, remaining KEY=VALUE from definition = service env (load_service already set -a)
+  # Save CMD before unset (CMD is in SCHEMA_KEYS)
+  _svc_cmd="$CMD"
   # shellcheck disable=SC2086
-  ( unset $SCHEMA_KEYS SERVICE SERVICE_FILE SCHEMA_KEYS; eval "exec $CMD" ) >>"$LOG" 2>&1
+  ( unset $SCHEMA_KEYS SERVICE SERVICE_FILE SCHEMA_KEYS; eval "exec $_svc_cmd" ) >>"$LOG" 2>&1
   rc=$?
   ran=$(( $(date +%s) - start_ts ))
   if [ -f "$SVC_RUN_DIR/$SERVICE.stopping" ]; then
