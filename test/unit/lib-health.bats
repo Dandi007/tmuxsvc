@@ -13,12 +13,12 @@ teardown() { teardown_isolated_env; }
 }
 
 @test "health_probe port: listener present = 0, absent = non-0" {
-  free_port 39702
-  ( while :; do nc -l 39702 >/dev/null 2>&1 || sleep 0.1; done ) & LPID=$!
+  free_port 39703
+  ( while :; do nc -l 39703 >/dev/null 2>&1 || sleep 0.1; done ) & LPID=$!
   sleep 0.5
-  printf 'CMD="sleep 1"\nHEALTH="port:39702"\n' > "$SVC_CONFIG_DIR/p.env"
+  printf 'CMD="sleep 1"\nHEALTH="port:39703"\n' > "$SVC_CONFIG_DIR/p.env"
   load_service p; run health_probe; [ "$status" -eq 0 ]
-  kill $LPID 2>/dev/null; wait $LPID 2>/dev/null; sleep 0.3
+  kill $LPID 2>/dev/null || true; wait $LPID 2>/dev/null || true; sleep 0.3
   run health_probe; [ "$status" -ne 0 ]
 }
 
@@ -26,7 +26,7 @@ teardown() { teardown_isolated_env; }
   sleep 87 & SPID=$!
   printf 'CMD="x"\nHEALTH="proc:sleep 87"\n' > "$SVC_CONFIG_DIR/q.env"
   load_service q; run health_probe; [ "$status" -eq 0 ]
-  kill $SPID; wait $SPID 2>/dev/null
+  kill $SPID 2>/dev/null || true; wait $SPID 2>/dev/null || true
   run health_probe; [ "$status" -ne 0 ]
 }
 

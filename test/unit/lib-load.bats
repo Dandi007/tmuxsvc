@@ -11,7 +11,7 @@ teardown() { teardown_isolated_env; }
 
 @test "load_service: defaults derived (PRIORITY=50, LOG, DIR=HOME, tuning defaults)" {
   printf 'CMD="sleep 1"\n' > "$SVC_CONFIG_DIR/foo.env"
-  run sh -c ". '$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh'; load_service foo; echo \"$PRIORITY|$LOG|$DIR|$HEALTH_TIMEOUT|$RESTART_BACKOFF|$MAX_FAST_CRASHES\""
+  run sh -c ". '$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh'; load_service foo; echo \"\$PRIORITY|\$LOG|\$DIR|\$HEALTH_TIMEOUT|\$RESTART_BACKOFF|\$MAX_FAST_CRASHES\""
   [ "$status" -eq 0 ]
   [ "$output" = "50|$SVC_LOG_DIR/foo.log|$HOME|3|2|5" ]
 }
@@ -19,7 +19,7 @@ teardown() { teardown_isolated_env; }
 @test "load_service: global env loaded first, definition can reference and override" {
   printf 'FOO_PORT=39701\n' > "$SVC_GLOBAL_ENV"
   printf 'CMD="serve $FOO_PORT"\n' > "$SVC_CONFIG_DIR/foo.env"
-  run sh -c ". '$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh'; load_service foo; echo \"$CMD\""
+  run sh -c ". '$TMUXSVC_HOME/libexec/tmuxsvc-lib.sh'; load_service foo; echo \"\$CMD\""
   [ "$output" = "serve 39701" ]
 }
 
