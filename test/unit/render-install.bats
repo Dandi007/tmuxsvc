@@ -14,10 +14,16 @@ teardown() { teardown_isolated_env; }
   done
 }
 
-@test "install.sh --prefix: installs to temp prefix, symlink works, does not touch HOME" {
+@test "install.sh --prefix: copies engine to temp prefix (no symlinks — launchd cannot readdir/exec on removable volumes), does not touch HOME" {
   PREFIX="$SVC_TEST_ROOT/prefix"
   run "$TMUXSVC_HOME/install.sh" --prefix "$PREFIX" --no-launchd
   [ "$status" -eq 0 ]
-  [ -L "$PREFIX/bin/svc" ]
+  for b in svc svc-run svc-watchdog svc-background; do
+    [ -x "$PREFIX/bin/$b" ]
+    [ ! -L "$PREFIX/bin/$b" ]
+  done
+  [ -f "$PREFIX/libexec/tmuxsvc-lib.sh" ]
+  [ -f "$PREFIX/share/boot.plist.tmpl" ]
+  [ -f "$PREFIX/share/watchdog.plist.tmpl" ]
   run "$PREFIX/bin/svc" list; [ "$status" -eq 0 ]
 }
