@@ -31,14 +31,17 @@ wait_health() {
 }
 
 port_preflight() {
-  port=""
+  port=""; host="127.0.0.1"
   case "$(health_kind "$HEALTH")" in
-    port) port="${HEALTH#port:}" ;;
-    http) port="$(printf '%s' "$HEALTH" | sed -n 's#.*://[^/@]*@\{0,1\}[^:/]*:\([0-9][0-9]*\).*#\1#p')" ;;
+    port) port="${HEALTH#port:}" ;;   # health_probe uses 127.0.0.1
+    http) port="$(printf '%s' "$HEALTH" | sed -n 's#.*://[^/@]*@\{0,1\}[^:/]*:\([0-9][0-9]*\).*#\1#p')"
+          host="$(health_url_host "$HEALTH")" ;;
   esac
   [ -z "$port" ] && return 0
-  if lsof -nP -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1; then
-    echo "port $port already in use; refusing to start $SERVICE" >&2
+  # bind-address aware: a listener on a different IP (e.g. 127.0.0.1 vs a tailnet IP)
+  # is not a conflict; wildcard listeners still block. See port_listener_conflict.
+  if port_listener_conflict "$host" "$port"; then
+    echo "port ${host:-*}:$port already in use; refusing to start $SERVICE" >&2
     echo "inspect: lsof -nP -iTCP:$port -sTCP:LISTEN" >&2
     return 1
   fi
