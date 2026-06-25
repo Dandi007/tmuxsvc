@@ -51,6 +51,37 @@ health_kind() {
   esac
 }
 
+# health_url_host: extract host from an http(s) HEALTH url (strips optional user:pass@).
+# Empty output means unparseable -> callers treat as wildcard (conservative).
+health_url_host() {
+  printf '%s' "$1" | sed -n 's#.*://\([^/@]*@\)\{0,1\}\([^:/]*\):[0-9][0-9]*.*#\2#p'
+}
+
+# port_listener_conflict HOST PORT — return 0 if starting a LISTEN bind on HOST:PORT
+# would collide with an existing listener, else 1. Unlike a bare port check, this is
+# bind-address aware: a 127.0.0.1 listener does NOT block a bind on a distinct IP
+# (e.g. a tailnet 100.64.x.x address), but a wildcard (*/0.0.0.0) listener blocks any
+# bind, and binding wildcard ourselves collides with any existing listener.
+port_listener_conflict() {
+  _plc_host="${1:-}"; _plc_port="${2:-}"
+  [ -n "$_plc_port" ] || return 1
+  [ "$_plc_host" = localhost ] && _plc_host=127.0.0.1
+  while IFS= read -r _plc_entry; do
+    [ -n "$_plc_entry" ] || continue
+    _plc_laddr="${_plc_entry%:*}"          # strip :port (handles 1.2.3.4 / * / [::1])
+    case "$_plc_host" in
+      ''|'*'|'0.0.0.0') return 0 ;;          # we'd bind wildcard -> any listener collides
+    esac
+    case "$_plc_laddr" in
+      '*'|'0.0.0.0') return 0 ;;             # existing wildcard listener blocks our bind
+      "$_plc_host")  return 0 ;;             # same specific address
+    esac
+  done <<EOF
+$(lsof -nP -iTCP:"$_plc_port" -sTCP:LISTEN -Fn 2>/dev/null | sed -n 's/^n//p')
+EOF
+  return 1
+}
+
 is_running() { tmux_c has-session -t "=$1" 2>/dev/null; }
 
 # health_probe: uses already-loaded definition to probe (curl uses --noproxy, basic auth embedded in URL)
